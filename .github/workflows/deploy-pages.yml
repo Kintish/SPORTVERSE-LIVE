@@ -29,6 +29,7 @@ jobs:
       - run: GITHUB_PAGES=true npm run build:web
         env:
           GITHUB_PAGES: "true"
+          GITHUB_PAGES_REPO: "SPORTVERSE-LIVE"
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
