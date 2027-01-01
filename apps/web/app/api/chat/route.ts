@@ -16,7 +16,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid messages" }, { status: 400 });
   }
 
-  const provider = (process.env.AI_PROVIDER || "openai").toLowerCase();
+  const configuredProvider = process.env.AI_PROVIDER?.toLowerCase();
+  const provider = configuredProvider || (
+    process.env.GEMINI_API_KEY ? "gemini" :
+    process.env.OPENAI_API_KEY ? "openai" :
+    process.env.ANTHROPIC_API_KEY ? "anthropic" : "openai"
+  );
   try {
     let content: string;
     if (provider === "openai") {
@@ -50,7 +55,7 @@ export async function POST(request: NextRequest) {
       content = data.content?.map((block: { text?: string }) => block.text || "").join("");
     } else if (provider === "gemini") {
       if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
-      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
