@@ -28,8 +28,8 @@ export async function GET(request: NextRequest) {
         form: Number(player.form || 0),
         selectedBy: player.selected_by_percent,
         photoCode: player.code,
-        image: `https://resources.premierleague.com/premierleague/photos/players/110x140/p${player.code}.png`,
-        imageFallback: `https://resources.premierleague.com/premierleague/photos/players/250x250/p${player.code}.png`,
+        image: `/api/fantasy/epl/image?code=${player.code}&size=110x140`,
+        imageFallback: `/api/fantasy/epl/image?code=${player.code}&size=250x250`,
         photo: player.photo,
         chanceOfPlaying: player.chance_of_playing_next_round,
         status: player.status
