@@ -5,6 +5,7 @@ import { Linking, SafeAreaView, ScrollView, Text, TextInput, TouchableOpacity, V
 const sections = ["Home", "Live", "Scores", "Fanverse", "AI", "Fantasy", "Predictions", "Profile"];
 type Match = { id?: string; league: string; home: string; away: string; hs: string | number; as: string | number; status: string; live?: boolean; completed?: boolean };
 type Article = { id: string; headline: string; description: string; source: string; url: string | null };
+type Post = { id: string; body: string; created_at: string };
 
 export default function App() {
   const [active, setActive] = useState("Home");
@@ -13,6 +14,8 @@ export default function App() {
   const [matches, setMatches] = useState<Match[]>([]);
   const [news, setNews] = useState<Article[]>([]);
   const [loading, setLoading] = useState(false);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [dataError, setDataError] = useState("");
   useEffect(() => {
     let mounted = true;
     async function load() {
@@ -20,15 +23,20 @@ export default function App() {
       try {
         const base = process.env.EXPO_PUBLIC_API_BASE_URL;
         if (!base) return;
-        const [sportsResponse, newsResponse] = await Promise.all([
+        const [sportsResponse, newsResponse, communityResponse] = await Promise.all([
           fetch(`${base}/api/sports`),
-          fetch(`${base}/api/news?limit=8`)
+          fetch(`${base}/api/news?limit=8`),
+          fetch(`${base}/api/community/posts`)
         ]);
-        const [sports, articles] = await Promise.all([sportsResponse.json(), newsResponse.json()]);
+        const [sports, articles, community] = await Promise.all([sportsResponse.json(), newsResponse.json(), communityResponse.json()]);
         if (mounted) {
           setMatches(sports.events || []);
           setNews(articles.articles || []);
+          setPosts(community.posts || []);
+          setDataError("");
         }
+      } catch (error) {
+        if (mounted) setDataError(error instanceof Error ? error.message : "Live data unavailable");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -70,6 +78,16 @@ export default function App() {
             <TouchableOpacity onPress={ask} style={{ backgroundColor: "#497cff", borderRadius: 12, padding: 14, marginTop: 8, alignItems: "center" }}><Text style={{ color: "white", fontWeight: "700" }}>Ask</Text></TouchableOpacity>
             {answer ? <Text style={{ color: "#b7bfd8", lineHeight: 22, marginTop: 16 }}>{answer}</Text> : null}
           </View>
+        ) : active === "Fanverse" ? (
+          <View style={{ marginTop: 24, gap: 10 }}>
+            <Text style={{ color: "#63e9ff", fontSize: 11, letterSpacing: 2 }}>COMMUNITY FEED</Text>
+            {posts.length ? posts.map(post => (
+              <View key={post.id} style={{ borderColor: "#ffffff18", borderWidth: 1, borderRadius: 14, padding: 16 }}>
+                <Text style={{ color: "#68718f", fontSize: 9 }}>{new Date(post.created_at).toLocaleString()}</Text>
+                <Text style={{ color: "white", lineHeight: 22, marginTop: 8 }}>{post.body}</Text>
+              </View>
+            )) : <Text style={{ color: "#9ba6bd" }}>No community posts are available yet.</Text>}
+          </View>
         ) : active === "Live" || active === "Scores" ? (
           <View style={{ marginTop: 24, gap: 10 }}>
             <Text style={{ color: "#63e9ff", fontSize: 11, letterSpacing: 2 }}>{loading ? "CONNECTING..." : `${matches.length} LIVE / UPCOMING EVENTS`}</Text>
@@ -86,12 +104,14 @@ export default function App() {
           </View>
         ) : active === "Home" ? (
           <View style={{ marginTop: 24, gap: 10 }}>
+            {dataError ? <Text style={{ color: "#ff8fa3" }}>{dataError}</Text> : null}
             <Text style={{ color: "#63e9ff", fontSize: 11, letterSpacing: 2 }}>TOP LIVE STORIES</Text>
             {news.slice(0, 5).map(article => (
               <View key={article.id} style={{ borderColor: "#ffffff18", borderWidth: 1, borderRadius: 14, padding: 16 }}>
                 <Text style={{ color: "#68718f", fontSize: 9 }}>{article.source}</Text>
                 <Text style={{ color: "white", fontSize: 16, fontWeight: "700", marginTop: 6 }}>{article.headline}</Text>
                 <Text style={{ color: "#9ba6bd", lineHeight: 19, marginTop: 6 }}>{article.description}</Text>
+                {article.url ? <TouchableOpacity onPress={() => Linking.openURL(article.url!)} style={{ marginTop: 10 }}><Text style={{ color: "#63e9ff" }}>Read full story ↗</Text></TouchableOpacity> : null}
               </View>
             ))}
           </View>
