@@ -124,6 +124,29 @@ export default function Page() {
   const [news, setNews] = useState<NewsArticle[]>([]);
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsError, setNewsError] = useState("");
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    const handleInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+  }, []);
+
+  async function installApp() {
+    if (!installPrompt) {
+      setProductMessage("Use your browser menu and choose Install app or Add to Home Screen.");
+      return;
+    }
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
 
   useEffect(() => {
     let activeRequest = true;
@@ -599,7 +622,7 @@ export default function Page() {
       </aside>
       <div className="mobile-bar">{nav.map(([name, icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => navigate(name)}><i>{icon}</i><span>{name}</span></button>)}</div>
       <section className="workspace">
-        <div className="topbar"><div className="status"><i /> SYSTEM <span>DATA FEED OFFLINE</span></div><div className="arena-switch" aria-label="Arena theme"><button className={arenaTheme==="premier"?"active":""} onClick={()=>setArenaTheme("premier")}>PL</button><button className={arenaTheme==="hybrid"?"active":""} onClick={()=>setArenaTheme("hybrid")}>ALL</button><button className={arenaTheme==="champions"?"active":""} onClick={()=>setArenaTheme("champions")}>UCL</button></div><div className="top-actions"><a className="apk-download" href="/api/app/download" download>Android APK ↓</a><button aria-label="Notifications">◌</button><button className="avatar" onClick={() => navigate("Profile")}>{sessionEmail ? selectedAvatar : "AJ"}</button></div></div>
+        <div className="topbar"><div className="status"><i /> SYSTEM <span>DATA FEED OFFLINE</span></div><div className="arena-switch" aria-label="Arena theme"><button className={arenaTheme==="premier"?"active":""} onClick={()=>setArenaTheme("premier")}>PL</button><button className={arenaTheme==="hybrid"?"active":""} onClick={()=>setArenaTheme("hybrid")}>ALL</button><button className={arenaTheme==="champions"?"active":""} onClick={()=>setArenaTheme("champions")}>UCL</button></div><div className="top-actions"><button className="install-download" onClick={installApp}>Install app ↓</button><button aria-label="Notifications">◌</button><button className="avatar" onClick={() => navigate("Profile")}>{sessionEmail ? selectedAvatar : "AJ"}</button></div></div>
 
         {active === "Home" && <div className="page">
           <SectionHeader eyebrow="WELCOME TO YOUR ARENA" title={<>Welcome,<br/><em>{sessionUsername || sessionEmail.split("@")[0]}.</em></>} copy="Your world of sport, synchronized." />
