@@ -26,6 +26,13 @@ async function readApiJson(response: Response) {
   return data;
 }
 
+const staticHosting = process.env.NEXT_PUBLIC_GITHUB_PAGES === "true";
+
+function fetchApi(input: string, init?: RequestInit) {
+  if (staticHosting) return Promise.reject(new Error("Server API unavailable on this static site"));
+  return fetch(input, init);
+}
+
 function SectionHeader({ eyebrow, title, copy }: { eyebrow: string; title: React.ReactNode; copy?: string }) {
   return <header className="section-header"><p>{eyebrow}</p><h1>{title}</h1>{copy && <span>{copy}</span>}</header>;
 }
@@ -101,7 +108,7 @@ export default function Page() {
       setNewsLoading(true);
       setNewsError("");
       try {
-        const response = await fetch("/api/news?limit=12", { cache: "no-store" });
+        const response = await fetchApi("/api/news?limit=12", { cache: "no-store" });
         const data = await readApiJson(response);
         if (activeRequest) setNews(data.articles || []);
       } catch (error) {
@@ -125,7 +132,7 @@ export default function Page() {
     const headers = await authHeaders();
     if (!headers) return setProductMessage("Sign in to save a fantasy captain.");
     try {
-      const response = await fetch("/api/fantasy", { method: "PUT", headers, body: JSON.stringify({ captain: player }) });
+      const response = await fetchApi("/api/fantasy", { method: "PUT", headers, body: JSON.stringify({ captain: player }) });
       const data = await readApiJson(response);
       setProductMessage("Fantasy squad saved.");
     } catch (error) {
@@ -141,7 +148,7 @@ export default function Page() {
     }
     if (!eventId) return setProductMessage("This event is missing a provider identifier.");
     try {
-      const response = await fetch("/api/predictions", { method: "POST", headers, body: JSON.stringify({ eventId, selection }) });
+      const response = await fetchApi("/api/predictions", { method: "POST", headers, body: JSON.stringify({ eventId, selection }) });
       const data = await readApiJson(response);
       setPredictionHistory(v => [{ selection, event: eventId }, ...v]);
       setProductMessage("Prediction saved.");
@@ -196,7 +203,7 @@ export default function Page() {
       setAuthChecked(true);
       if (!data.session) return;
       try {
-        const response = await fetch("/api/profile/avatar", { headers: { authorization: `Bearer ${data.session.access_token}` } });
+        const response = await fetchApi("/api/profile/avatar", { headers: { authorization: `Bearer ${data.session.access_token}` } });
         const profile = await readApiJson(response);
         setSelectedAvatar(profile.avatar);
         localStorage.setItem("sportverse-avatar", profile.avatar);
@@ -220,7 +227,7 @@ export default function Page() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
     try {
-      const response = await fetch("/api/profile/avatar", {
+      const response = await fetchApi("/api/profile/avatar", {
         method: "PUT",
         headers: { "content-type": "application/json", authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ avatar })
@@ -238,7 +245,7 @@ export default function Page() {
     async function loadCommunity() {
       setCommunityLoading(true);
       try {
-        const response = await fetch("/api/community/posts", { cache: "no-store" });
+        const response = await fetchApi("/api/community/posts", { cache: "no-store" });
         const data = await readApiJson(response);
         setPosts((data.posts || []).map((post: { body: string }) => post.body));
       } catch (error) {
@@ -256,7 +263,7 @@ export default function Page() {
       setTeamsLoading(true);
       setTeamsError("");
       try {
-        const response = await fetch(`/api/teams?league=${teamLeague}`, { cache: "no-store" });
+        const response = await fetchApi(`/api/teams?league=${teamLeague}`, { cache: "no-store" });
         const data = await readApiJson(response);
         if (activeRequest) setTeams(data.teams || []);
       } catch (error) {
@@ -275,7 +282,7 @@ export default function Page() {
       setStandingsLoading(true);
       setStandingsError("");
       try {
-        const response = await fetch(`/api/standings?league=${tableLeague}`, { cache: "no-store" });
+        const response = await fetchApi(`/api/standings?league=${tableLeague}`, { cache: "no-store" });
         const data = await readApiJson(response);
         if (activeRequest) {
           setStandings(data.table || []);
@@ -295,7 +302,7 @@ export default function Page() {
     let activeRequest = true;
     async function loadFantasy() {
       try {
-        const response = await fetch("/api/fantasy/epl", { cache: "no-store" });
+        const response = await fetchApi("/api/fantasy/epl", { cache: "no-store" });
         const data = await readApiJson(response);
         if (!activeRequest) return;
         setEplFantasy(data);
@@ -336,7 +343,7 @@ export default function Page() {
     let activeRequest = true;
     async function loadLive() {
       try {
-        const response = await fetch(`/api/fantasy/epl/live${eplFantasy?.gameweek?.id ? `?event=${eplFantasy.gameweek.id}` : ""}`, { cache: "no-store" });
+        const response = await fetchApi(`/api/fantasy/epl/live${eplFantasy?.gameweek?.id ? `?event=${eplFantasy.gameweek.id}` : ""}`, { cache: "no-store" });
         const data = await readApiJson(response);
         if (activeRequest) setEplLivePoints(data.points || {});
       } catch {}
@@ -351,7 +358,7 @@ export default function Page() {
     async function loadSports() {
       setSportsLoading(true);
       try {
-        const response = await fetch(`/api/sports?league=${leagueFeed}`, { cache: "no-store" });
+        const response = await fetchApi(`/api/sports?league=${leagueFeed}`, { cache: "no-store" });
         const data = await readApiJson(response);
         if (active) setMatches(data.events || []);
       } catch (error) {
@@ -370,10 +377,10 @@ export default function Page() {
     async function loadChampions() {
       setChampionsLoading(true);
       try {
-        const current = await fetch("/api/sports?league=champions", { cache: "no-store" }).then(readApiJson);
+        const current = await fetchApi("/api/sports?league=champions", { cache: "no-store" }).then(readApiJson);
         if (activeRequest) setChampionsMatches(current.events || []);
 
-        const gallery = await fetch("/api/news?league=champions&limit=12", { cache: "no-store" }).then(readApiJson);
+        const gallery = await fetchApi("/api/news?league=champions&limit=12", { cache: "no-store" }).then(readApiJson);
         if (activeRequest) setChampionsSlides((gallery.articles || []).filter((article: NewsArticle) => article.image).slice(0, 8));
 
         const pastDates: string[] = [];
@@ -382,7 +389,7 @@ export default function Page() {
           date.setDate(date.getDate() - offset);
           pastDates.push(date.toISOString().slice(0, 10).replace(/-/g, ""));
         }
-        const pastResponses = await Promise.all(pastDates.map(date => fetch(`/api/sports?league=champions&dates=${date}`, { cache: "no-store" }).then(readApiJson)));
+        const pastResponses = await Promise.all(pastDates.map(date => fetchApi(`/api/sports?league=champions&dates=${date}`, { cache: "no-store" }).then(readApiJson)));
         if (activeRequest) setChampionsPast(pastResponses.flatMap(result => result.events || []).filter((match: Match) => match.completed).slice(0, 6));
       } catch {
         if (activeRequest) {
@@ -415,7 +422,7 @@ export default function Page() {
     form.reset();
     setAiLoading(true);
     try {
-      const response = await fetch("/api/chat", {
+      const response = await fetchApi("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: [{ role: "user", content: `You are SPORTVERSE AI. Clearly separate verified facts from analysis or estimates. Mention when live/verified sports data is unavailable. User question: ${input}` }] })
@@ -436,7 +443,7 @@ export default function Page() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return setCommunityError("Sign in to publish.");
     try {
-      const response = await fetch("/api/community/posts", {
+      const response = await fetchApi("/api/community/posts", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ body: postText.trim() })
