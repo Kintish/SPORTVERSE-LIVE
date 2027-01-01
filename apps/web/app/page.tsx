@@ -15,6 +15,17 @@ type Standing = { id: string; position: string | number; name: string; shortName
 type Team = { id: string; name: string; shortName: string; abbreviation: string; badge: string | null; color: string | null };
 type NewsArticle = { id: string; headline: string; description: string; published: string; category: string; source: string; url: string | null; image: string | null };
 
+async function readApiJson(response: Response) {
+  const contentType = response.headers.get("content-type") || "";
+  const text = await response.text();
+  if (!contentType.includes("application/json") || text.trimStart().startsWith("<")) {
+    throw new Error("Server API unavailable on this static site");
+  }
+  const data = JSON.parse(text);
+  if (!response.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
 function SectionHeader({ eyebrow, title, copy }: { eyebrow: string; title: React.ReactNode; copy?: string }) {
   return <header className="section-header"><p>{eyebrow}</p><h1>{title}</h1>{copy && <span>{copy}</span>}</header>;
 }
@@ -91,8 +102,7 @@ export default function Page() {
       setNewsError("");
       try {
         const response = await fetch("/api/news?limit=12", { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Football news unavailable");
+        const data = await readApiJson(response);
         if (activeRequest) setNews(data.articles || []);
       } catch (error) {
         if (activeRequest) setNewsError(error instanceof Error ? error.message : "Football news unavailable");
@@ -116,8 +126,7 @@ export default function Page() {
     if (!headers) return setProductMessage("Sign in to save a fantasy captain.");
     try {
       const response = await fetch("/api/fantasy", { method: "PUT", headers, body: JSON.stringify({ captain: player }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to save squad");
+      const data = await readApiJson(response);
       setProductMessage("Fantasy squad saved.");
     } catch (error) {
       setProductMessage(error instanceof Error ? error.message : "Unable to save squad");
@@ -133,8 +142,7 @@ export default function Page() {
     if (!eventId) return setProductMessage("This event is missing a provider identifier.");
     try {
       const response = await fetch("/api/predictions", { method: "POST", headers, body: JSON.stringify({ eventId, selection }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to save prediction");
+      const data = await readApiJson(response);
       setPredictionHistory(v => [{ selection, event: eventId }, ...v]);
       setProductMessage("Prediction saved.");
     } catch (error) {
@@ -189,11 +197,9 @@ export default function Page() {
       if (!data.session) return;
       try {
         const response = await fetch("/api/profile/avatar", { headers: { authorization: `Bearer ${data.session.access_token}` } });
-        const profile = await response.json();
-        if (response.ok) {
-          setSelectedAvatar(profile.avatar);
-          localStorage.setItem("sportverse-avatar", profile.avatar);
-        }
+        const profile = await readApiJson(response);
+        setSelectedAvatar(profile.avatar);
+        localStorage.setItem("sportverse-avatar", profile.avatar);
       } catch {}
     });
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -220,7 +226,7 @@ export default function Page() {
         body: JSON.stringify({ avatar })
       });
       if (!response.ok) {
-        const data = await response.json();
+        const data = await readApiJson(response);
         setAuthMessage(data.error || "Avatar could not be synced.");
       }
     } catch {
@@ -233,8 +239,7 @@ export default function Page() {
       setCommunityLoading(true);
       try {
         const response = await fetch("/api/community/posts", { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Community unavailable");
+        const data = await readApiJson(response);
         setPosts((data.posts || []).map((post: { body: string }) => post.body));
       } catch (error) {
         setCommunityError(error instanceof Error ? error.message : "Community unavailable");
@@ -252,8 +257,7 @@ export default function Page() {
       setTeamsError("");
       try {
         const response = await fetch(`/api/teams?league=${teamLeague}`, { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Team directory unavailable");
+        const data = await readApiJson(response);
         if (activeRequest) setTeams(data.teams || []);
       } catch (error) {
         if (activeRequest) setTeamsError(error instanceof Error ? error.message : "Team directory unavailable");
@@ -272,8 +276,7 @@ export default function Page() {
       setStandingsError("");
       try {
         const response = await fetch(`/api/standings?league=${tableLeague}`, { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Standings unavailable");
+        const data = await readApiJson(response);
         if (activeRequest) {
           setStandings(data.table || []);
           setStandingsName(data.league || "");
@@ -293,8 +296,7 @@ export default function Page() {
     async function loadFantasy() {
       try {
         const response = await fetch("/api/fantasy/epl", { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Fantasy Premier League unavailable");
+        const data = await readApiJson(response);
         if (!activeRequest) return;
         setEplFantasy(data);
         const top = [...(data.players || [])].sort((a: any, b: any) => b.points - a.points).slice(0, 4);
@@ -335,8 +337,8 @@ export default function Page() {
     async function loadLive() {
       try {
         const response = await fetch(`/api/fantasy/epl/live${eplFantasy?.gameweek?.id ? `?event=${eplFantasy.gameweek.id}` : ""}`, { cache: "no-store" });
-        const data = await response.json();
-        if (response.ok && activeRequest) setEplLivePoints(data.points || {});
+        const data = await readApiJson(response);
+        if (activeRequest) setEplLivePoints(data.points || {});
       } catch {}
     }
     if (eplFantasy) loadLive();
@@ -350,8 +352,7 @@ export default function Page() {
       setSportsLoading(true);
       try {
         const response = await fetch(`/api/sports?league=${leagueFeed}`, { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Sports provider unavailable");
+        const data = await readApiJson(response);
         if (active) setMatches(data.events || []);
       } catch (error) {
         if (active) setSportsError(error instanceof Error ? error.message : "Sports provider unavailable");
@@ -369,10 +370,10 @@ export default function Page() {
     async function loadChampions() {
       setChampionsLoading(true);
       try {
-        const current = await fetch("/api/sports?league=champions", { cache: "no-store" }).then(r => r.json());
+        const current = await fetch("/api/sports?league=champions", { cache: "no-store" }).then(readApiJson);
         if (activeRequest) setChampionsMatches(current.events || []);
 
-        const gallery = await fetch("/api/news?league=champions&limit=12", { cache: "no-store" }).then(r => r.json());
+        const gallery = await fetch("/api/news?league=champions&limit=12", { cache: "no-store" }).then(readApiJson);
         if (activeRequest) setChampionsSlides((gallery.articles || []).filter((article: NewsArticle) => article.image).slice(0, 8));
 
         const pastDates: string[] = [];
@@ -381,8 +382,13 @@ export default function Page() {
           date.setDate(date.getDate() - offset);
           pastDates.push(date.toISOString().slice(0, 10).replace(/-/g, ""));
         }
-        const pastResponses = await Promise.all(pastDates.map(date => fetch(`/api/sports?league=champions&dates=${date}`, { cache: "no-store" }).then(r => r.json())));
+        const pastResponses = await Promise.all(pastDates.map(date => fetch(`/api/sports?league=champions&dates=${date}`, { cache: "no-store" }).then(readApiJson)));
         if (activeRequest) setChampionsPast(pastResponses.flatMap(result => result.events || []).filter((match: Match) => match.completed).slice(0, 6));
+      } catch {
+        if (activeRequest) {
+          setChampionsMatches([]);
+          setChampionsPast([]);
+        }
       } finally {
         if (activeRequest) setChampionsLoading(false);
       }
@@ -414,8 +420,7 @@ export default function Page() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: [{ role: "user", content: `You are SPORTVERSE AI. Clearly separate verified facts from analysis or estimates. Mention when live/verified sports data is unavailable. User question: ${input}` }] })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "AI provider unavailable");
+      const data = await readApiJson(response);
       setAiMessages(v => [...v, { role: "ai", text: data.content }]);
     } catch (error) {
       setAiMessages(v => [...v, { role: "ai", text: error instanceof Error ? error.message : "AI provider unavailable" }]);
@@ -436,8 +441,7 @@ export default function Page() {
         headers: { "content-type": "application/json", authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ body: postText.trim() })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to publish");
+      const data = await readApiJson(response);
       setPosts(v => [data.post.body, ...v]);
       setPostText("");
       setCommunityError("");
