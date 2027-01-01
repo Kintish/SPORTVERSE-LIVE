@@ -13,6 +13,17 @@ export default function App() {
   const [matches, setMatches] = useState<Match[]>([]);
   const [news, setNews] = useState<Article[]>([]);
   const [loading, setLoading] = useState(false);
+  const [recentMatches, setRecentMatches] = useState<Match[]>([]);
+
+  async function loadRecentMatches(base: string) {
+    const end = new Date();
+    const start = new Date(end);
+    start.setUTCDate(start.getUTCDate() - 14);
+    const dates = `${start.toISOString().slice(0, 10).replaceAll("-", "")}-${end.toISOString().slice(0, 10).replaceAll("-", "")}`;
+    const response = await fetch(`${base}/api/sports?league=football&dates=${dates}`);
+    const data = await response.json();
+    return (data.events || []).filter((match: Match) => match.completed);
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -21,14 +32,16 @@ export default function App() {
       try {
         const base = process.env.EXPO_PUBLIC_API_BASE_URL;
         if (!base) return;
-        const [sportsResponse, newsResponse] = await Promise.all([
+        const [sportsResponse, newsResponse, recent] = await Promise.all([
           fetch(`${base}/api/sports`),
-          fetch(`${base}/api/news?limit=8`)
+          fetch(`${base}/api/news?limit=8`),
+          loadRecentMatches(base)
         ]);
         const [sports, articles] = await Promise.all([sportsResponse.json(), newsResponse.json()]);
         if (mounted) {
           setMatches(sports.events || []);
           setNews(articles.articles || []);
+          setRecentMatches(recent);
         }
       } finally {
         if (mounted) setLoading(false);
@@ -74,12 +87,13 @@ export default function App() {
         ) : active === "Highlights" ? (
           <View style={{ marginTop: 24, gap: 10 }}>
             <Text style={{ color: "#63e9ff", fontSize: 11, letterSpacing: 2 }}>RECENTLY COMPLETED · AUTO REFRESH</Text>
-            {matches.filter(match => match.completed).slice(0, 12).map(match => (
+            {recentMatches.length === 0 && <Text style={{ color: "#9ba6bd" }}>Loading recently played matches…</Text>}
+            {recentMatches.slice(0, 12).map(match => (
               <View key={match.id || `${match.home}-${match.away}`} style={{ borderColor: "#63e9ff55", borderWidth: 1, borderRadius: 14, padding: 14 }}>
                 <Text style={{ color: "#68718f", fontSize: 9 }}>{match.league} · {match.status}</Text>
                 <Text style={{ color: "white", fontSize: 16, fontWeight: "700", marginTop: 8 }}>{match.home} {match.hs} — {match.as} {match.away}</Text>
                 <TouchableOpacity onPress={() => Linking.openURL(`https://www.youtube.com/results?search_query=${encodeURIComponent(`${match.home} ${match.away} match highlights`)}`)} style={{ marginTop: 12, borderRadius: 8, backgroundColor: "#63e9ff18", padding: 10, alignItems: "center" }}>
-                  <Text style={{ color: "#63e9ff", fontWeight: "700" }}>Open match highlights</Text>
+                  <Text style={{ color: "#63e9ff", fontWeight: "700" }}>Open latest match highlights</Text>
                 </TouchableOpacity>
               </View>
             ))}
