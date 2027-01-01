@@ -1,9 +1,9 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { SafeAreaView, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Linking, SafeAreaView, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 
-const sections = ["Home", "Live", "Scores", "Fanverse", "AI", "Fantasy", "Predictions", "Profile"];
-type Match = { id?: string; league: string; home: string; away: string; hs: string | number; as: string | number; status: string; live?: boolean };
+const sections = ["Home", "Live", "Scores", "Highlights", "Fanverse", "AI", "Fantasy", "Predictions", "Profile"];
+type Match = { id?: string; league: string; home: string; away: string; hs: string | number; as: string | number; status: string; live?: boolean; completed?: boolean };
 type Article = { id: string; headline: string; description: string; source: string; url: string | null };
 
 export default function App() {
@@ -70,6 +70,19 @@ export default function App() {
             <TextInput value={prompt} onChangeText={setPrompt} placeholder="Ask SPORTVERSE..." placeholderTextColor="#68718f" style={{ color: "white", backgroundColor: "#11162d", borderRadius: 12, padding: 14 }} />
             <TouchableOpacity onPress={ask} style={{ backgroundColor: "#497cff", borderRadius: 12, padding: 14, marginTop: 8, alignItems: "center" }}><Text style={{ color: "white", fontWeight: "700" }}>Ask</Text></TouchableOpacity>
             {answer ? <Text style={{ color: "#b7bfd8", lineHeight: 22, marginTop: 16 }}>{answer}</Text> : null}
+          </View>
+        ) : active === "Highlights" ? (
+          <View style={{ marginTop: 24, gap: 10 }}>
+            <Text style={{ color: "#63e9ff", fontSize: 11, letterSpacing: 2 }}>RECENTLY COMPLETED · AUTO REFRESH</Text>
+            {matches.filter(match => match.completed).slice(0, 12).map(match => (
+              <View key={match.id || `${match.home}-${match.away}`} style={{ borderColor: "#63e9ff55", borderWidth: 1, borderRadius: 14, padding: 14 }}>
+                <Text style={{ color: "#68718f", fontSize: 9 }}>{match.league} · {match.status}</Text>
+                <Text style={{ color: "white", fontSize: 16, fontWeight: "700", marginTop: 8 }}>{match.home} {match.hs} — {match.as} {match.away}</Text>
+                <TouchableOpacity onPress={() => Linking.openURL(`https://www.youtube.com/results?search_query=${encodeURIComponent(`${match.home} ${match.away} match highlights`)}`)} style={{ marginTop: 12, borderRadius: 8, backgroundColor: "#63e9ff18", padding: 10, alignItems: "center" }}>
+                  <Text style={{ color: "#63e9ff", fontWeight: "700" }}>Open match highlights</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         ) : active === "Live" || active === "Scores" ? (
           <View style={{ marginTop: 24, gap: 10 }}>
