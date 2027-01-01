@@ -49,6 +49,7 @@ export default function Page() {
   const [sportsError, setSportsError] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [sessionEmail, setSessionEmail] = useState("");
+  const [sessionUsername, setSessionUsername] = useState("");
   const [authMode, setAuthMode] = useState<"sign-in"|"sign-up">("sign-in");
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -200,18 +201,27 @@ export default function Page() {
     setSelectedAvatar(localStorage.getItem("sportverse-avatar") || "⚽");
     supabase.auth.getSession().then(async ({ data }) => {
       setSessionEmail(data.session?.user.email || "");
+      setSessionUsername(data.session?.user.user_metadata?.username || "");
       setAuthChecked(true);
       if (!data.session) return;
       try {
         const response = await fetchApi("/api/profile/avatar", { headers: { authorization: `Bearer ${data.session.access_token}` } });
         const profile = await readApiJson(response);
         setSelectedAvatar(profile.avatar);
+        setSessionUsername(profile.username || data.session.user.user_metadata?.username || "");
         localStorage.setItem("sportverse-avatar", profile.avatar);
       } catch {}
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
       setSessionEmail(session?.user.email || "");
+      setSessionUsername(session?.user.user_metadata?.username || "");
       setAuthChecked(true);
+      if (!session) return;
+      try {
+        const response = await fetchApi("/api/profile/avatar", { headers: { authorization: `Bearer ${session.access_token}` } });
+        const profile = await readApiJson(response);
+        setSessionUsername(profile.username || session.user.user_metadata?.username || "");
+      } catch {}
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -463,11 +473,16 @@ export default function Page() {
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email") || "").trim();
     const password = String(form.get("password") || "");
+    const username = String(form.get("username") || "").trim();
+    if (authMode === "sign-up" && !username) {
+      setAuthMessage("Choose a username.");
+      return;
+    }
     setAuthLoading(true);
     setAuthMessage("");
     try {
       const result = authMode === "sign-up"
-        ? await supabase.auth.signUp({ email, password })
+        ? await supabase.auth.signUp({ email, password, options: { data: { username, name: username } } })
         : await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
       setAuthMessage(authMode === "sign-up" ? "Account created. Check email if confirmation is enabled." : "Signed in.");
@@ -512,6 +527,7 @@ export default function Page() {
             <button className={authMode==="sign-up"?"active":""} onClick={()=>setAuthMode("sign-up")}>Create account</button>
           </div>
           <form className="gate-form" onSubmit={submitAuth}>
+            {authMode === "sign-up" && <label>Username<input name="username" type="text" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="your_username" autoComplete="username"/></label>}
             <label>Email<input name="email" type="email" required placeholder="you@example.com" autoComplete="email"/></label>
             <label>Password
               <span className="password-field"><input name="password" type={showPassword?"text":"password"} required minLength={6} placeholder="Minimum 6 characters" autoComplete={authMode==="sign-up"?"new-password":"current-password"} /><button type="button" onClick={()=>setShowPassword(v=>!v)}>{showPassword?"Hide":"Show"}</button></span>
@@ -539,7 +555,7 @@ export default function Page() {
         <div className="topbar"><div className="status"><i /> SYSTEM <span>DATA FEED OFFLINE</span></div><div className="arena-switch" aria-label="Arena theme"><button className={arenaTheme==="premier"?"active":""} onClick={()=>setArenaTheme("premier")}>PL</button><button className={arenaTheme==="hybrid"?"active":""} onClick={()=>setArenaTheme("hybrid")}>ALL</button><button className={arenaTheme==="champions"?"active":""} onClick={()=>setArenaTheme("champions")}>UCL</button></div><div className="top-actions"><button aria-label="Notifications">◌</button><button className="avatar" onClick={() => navigate("Profile")}>{sessionEmail ? selectedAvatar : "AJ"}</button></div></div>
 
         {active === "Home" && <div className="page">
-          <SectionHeader eyebrow="MONDAY // 22:46 UTC" title={<>Good evening,<br/><em>Alex.</em></>} copy="Your world of sport, synchronized." />
+          <SectionHeader eyebrow="MONDAY // 22:46 UTC" title={<>Good evening,<br/><em>{sessionUsername || sessionEmail.split("@")[0]}.</em></>} copy="Your world of sport, synchronized." />
           <div className="ticker"><b>LIVE</b><span>{sportsLoading ? "Connecting to public sports provider…" : sportsError ? sportsError : `${matches.length} current events · auto-refresh 30s`}</span><small>ESPN public scoreboard · upstream availability varies.</small></div>
           <div className="hero-grid"><article className="hero-card champions-module"><div className="champions-head"><div><small>FEATURED // UEFA CHAMPIONS LEAGUE</small><h2>The night belongs to Europe.</h2></div><button onClick={() => setActive("Scores")}>Match center <b>→</b></button></div>{championsLoading?<p className="empty">Loading verified Champions League scores…</p>:championsMatches.length?<div className="hero-score-list">{championsMatches.slice(0,3).map(match=><div className={`hero-score ${match.live?"is-live":""}`} key={match.id}><span>{match.status}</span><div className="hero-team">{match.homeBadge&&<img src={match.homeBadge} alt="" />}<b>{match.home}</b></div><strong>{match.hs} <i>—</i> {match.as}</strong><div className="hero-team">{match.awayBadge&&<img src={match.awayBadge} alt="" />}<b>{match.away}</b></div></div>)}</div>:<p className="empty">No Champions League events returned by the provider.</p>}<div className="past-matches"><b>RECENT</b>{championsPast.slice(0,3).map(match=><div key={match.id}>{match.homeBadge&&<img src={match.homeBadge} alt="" />}<span>{match.home}</span><strong>{match.hs}-{match.as}</strong><span>{match.away}</span>{match.awayBadge&&<img src={match.awayBadge} alt="" />}</div>)}</div>{championsSlides.length>0&&<div className="endgame-slideshow"><div className="slide-label"><b>EUROPEAN ENDGAME GALLERY</b><span>{slideIndex+1} / {championsSlides.length}</span></div><div className="slide-stage">{championsSlides[slideIndex]?.image&&<img src={championsSlides[slideIndex].image} alt={championsSlides[slideIndex].headline}/>}<div className="slide-caption"><small>{championsSlides[slideIndex]?.source} · {championsSlides[slideIndex]?.published ? new Date(championsSlides[slideIndex].published).toLocaleDateString() : "Date unavailable"}</small><strong>{championsSlides[slideIndex]?.headline}</strong></div><button className="slide-prev" onClick={()=>setSlideIndex(i=>(i-1+championsSlides.length)%championsSlides.length)}>‹</button><button className="slide-next" onClick={()=>setSlideIndex(i=>(i+1)%championsSlides.length)}>›</button></div></div>}</article><aside className="daily-card"><div className="card-title"><span>YOUR DAILY PULSE</span><b>•••</b></div><h3>Matchday intelligence</h3><p>Scores refresh every 30 seconds from the public provider. Restricted analytics require a licensed feed.</p><button onClick={() => setActive("Sportverse AI")}>Ask SPORTVERSE AI <b>✦</b></button></aside></div>
           <div className="dashboard-grid"><section className="panel matches-panel"><div className="panel-heading"><h3>Today's matches</h3><button onClick={() => setActive("Scores")}>Full schedule →</button></div>{sportsLoading?<p className="empty">Loading verified scoreboard…</p>:sportsError?<p className="empty">{sportsError}</p>:matches.length?matches.slice(0,6).map((m,i)=><MatchRow key={i} match={m}/>):<p className="empty">No events returned by the provider.</p>}</section><section className="panel trending"><div className="panel-heading"><h3>Top stories</h3><button onClick={() => setActive("News")}>All news →</button></div>{["The tactical evolution redefining modern football","Why this season's title race feels different","Five rivalries changing the global fan landscape"].map((n,i)=><article key={n}><b>0{i+1}</b><div><small>{["ANALYSIS","FEATURE","COMMUNITY"][i]}</small><strong>{n}</strong></div></article>)}</section></div>
@@ -560,7 +576,7 @@ export default function Page() {
           ["Matchday Jacket","£96","Apparel"],
           ["Training Set","£58","Equipment"]
         ].map(([name,price,type])=> <article key={name}><small>{type}</small><div className="product-art">SV</div><h3>{name}</h3><p>{price}</p><button onClick={()=>setCart(v=>[...v,name])}>Add to cart</button></article>)}</div><section className="panel market-tools"><h3>Buyer tools</h3><div><b>Orders</b><span>Track</span></div><div><b>Seller dashboard</b><span>Setup required</span></div><div><b>Reviews</b><span>Verified purchase only</span></div></section></div>}
-        {active === "Profile" && <div className="page"><SectionHeader eyebrow="PLAYER PROFILE" title="Your Sports DNA."/> {sessionEmail ? <section className="profile-card"><div className="profile-avatar">{selectedAvatar}</div><div><h3>{sessionEmail}</h3><p>Authenticated SPORTVERSE member</p></div><button onClick={signOut}>Sign out</button></section> : <section className="panel auth-panel"><div className="auth-tabs"><button className={authMode==="sign-in"?"active":""} onClick={()=>setAuthMode("sign-in")}>Sign in</button><button className={authMode==="sign-up"?"active":""} onClick={()=>setAuthMode("sign-up")}>Create account</button></div><form className="auth-form" onSubmit={submitAuth}><input name="email" type="email" required placeholder="Email"/><input name="password" type="password" required minLength={6} placeholder="Password"/><button disabled={authLoading}>{authLoading?"Working…":authMode==="sign-in"?"Sign in":"Create account"}</button></form>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}<section className="panel avatar-panel"><h3>Choose your avatar</h3><div className="avatar-picker">{avatars.map(avatar=><button className={selectedAvatar===avatar?"selected":""} onClick={()=>chooseAvatar(avatar)} key={avatar}>{avatar}</button>)}</div>        <p>Saved across signed-in devices via your SPORTVERSE profile.</p></section><div className="profile-grid"><section className="panel"><h3>Favourite teams</h3><div className="chips"><b>Arsenal</b><b>Los Angeles Lakers</b><b>Kenya</b></div><button className={following?"primary":""} onClick={()=>setFollowing(v=>!v)}>{following?"Following":"Follow sample creator"}</button></section><section className="panel"><h3>Sports DNA</h3><p>Football 68% · Basketball 21% · Tennis 11%</p><div className="chips"><b>Analyst</b><b>Matchday</b><b>Community</b></div></section><section className="panel"><h3>Privacy & account</h3>{Object.entries(privacy).map(([key,value])=> <label className="privacy-row" key={key}><span>{key}</span><input type="checkbox" checked={value} onChange={()=>setPrivacy(v=>({...v,[key]:!v[key as keyof typeof v]}))}/></label>)}</section><section className="panel"><h3>Subscription</h3><strong>FREE</strong><p>Basic scores, news and communities.</p><button className="primary">Manage plan</button></section></div><div className="account-actions"><button onClick={()=>setNotificationsOpen(v=>!v)}>Notifications ({notificationsOpen?"open":"3"})</button><button onClick={()=>setBlocked(v=>!v)}>{blocked?"User unblocked":"Block sample user"}</button><button>Delete account</button></div>{notificationsOpen&&<section className="panel notifications"><h3>Notifications</h3><p>Alex replied to your post</p><p>Your prediction was saved</p><p>Arsenal Community is trending</p></section>}<section className="panel messaging"><h3>Messages</h3><div className="message-list">{messages.map((m,i)=><p key={i}>{m}</p>)}</div><div className="message-compose"><input value={messageText} onChange={e=>setMessageText(e.target.value)} placeholder="Message"/><button onClick={()=>{if(messageText.trim())setMessages(v=>[...v,messageText.trim()]);setMessageText("");}}>Send</button></div></section></div>}
+        {active === "Profile" && <div className="page"><SectionHeader eyebrow="PLAYER PROFILE" title="Your Sports DNA."/> {sessionEmail ? <section className="profile-card"><div className="profile-avatar">{selectedAvatar}</div><div><h3>{sessionUsername || sessionEmail.split("@")[0]}</h3><p>{sessionEmail}</p><p>Authenticated SPORTVERSE member</p></div><button onClick={signOut}>Sign out</button></section> : <section className="panel auth-panel"><div className="auth-tabs"><button className={authMode==="sign-in"?"active":""} onClick={()=>setAuthMode("sign-in")}>Sign in</button><button className={authMode==="sign-up"?"active":""} onClick={()=>setAuthMode("sign-up")}>Create account</button></div><form className="auth-form" onSubmit={submitAuth}>{authMode==="sign-up"&&<input name="username" type="text" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="Username"/>}<input name="email" type="email" required placeholder="Email"/><input name="password" type="password" required minLength={6} placeholder="Password"/><button disabled={authLoading}>{authLoading?"Working…":authMode==="sign-in"?"Sign in":"Create account"}</button></form>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}<section className="panel avatar-panel"><h3>Choose your avatar</h3><div className="avatar-picker">{avatars.map(avatar=><button className={selectedAvatar===avatar?"selected":""} onClick={()=>chooseAvatar(avatar)} key={avatar}>{avatar}</button>)}</div>        <p>Saved across signed-in devices via your SPORTVERSE profile.</p></section><div className="profile-grid"><section className="panel"><h3>Favourite teams</h3><div className="chips"><b>Arsenal</b><b>Los Angeles Lakers</b><b>Kenya</b></div><button className={following?"primary":""} onClick={()=>setFollowing(v=>!v)}>{following?"Following":"Follow sample creator"}</button></section><section className="panel"><h3>Sports DNA</h3><p>Football 68% · Basketball 21% · Tennis 11%</p><div className="chips"><b>Analyst</b><b>Matchday</b><b>Community</b></div></section><section className="panel"><h3>Privacy & account</h3>{Object.entries(privacy).map(([key,value])=> <label className="privacy-row" key={key}><span>{key}</span><input type="checkbox" checked={value} onChange={()=>setPrivacy(v=>({...v,[key]:!v[key as keyof typeof v]}))}/></label>)}</section><section className="panel"><h3>Subscription</h3><strong>FREE</strong><p>Basic scores, news and communities.</p><button className="primary">Manage plan</button></section></div><div className="account-actions"><button onClick={()=>setNotificationsOpen(v=>!v)}>Notifications ({notificationsOpen?"open":"3"})</button><button onClick={()=>setBlocked(v=>!v)}>{blocked?"User unblocked":"Block sample user"}</button><button>Delete account</button></div>{notificationsOpen&&<section className="panel notifications"><h3>Notifications</h3><p>Alex replied to your post</p><p>Your prediction was saved</p><p>Arsenal Community is trending</p></section>}<section className="panel messaging"><h3>Messages</h3><div className="message-list">{messages.map((m,i)=><p key={i}>{m}</p>)}</div><div className="message-compose"><input value={messageText} onChange={e=>setMessageText(e.target.value)} placeholder="Message"/><button onClick={()=>{if(messageText.trim())setMessages(v=>[...v,messageText.trim()]);setMessageText("");}}>Send</button></div></section></div>}
       </section>
     </main>
   );

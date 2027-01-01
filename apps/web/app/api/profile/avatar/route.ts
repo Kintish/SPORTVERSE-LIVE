@@ -17,9 +17,12 @@ export async function GET(request: NextRequest) {
     const supabase = client(token);
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
     if (authError || !user) return NextResponse.json({ error: "Invalid session" }, { status: 401 });
-    const { data, error } = await supabase.from("profiles").select("avatar").eq("id", user.id).single();
+    const { data, error } = await supabase.from("profiles").select("avatar, display_name").eq("id", user.id).single();
     if (error) throw error;
-    return NextResponse.json({ avatar: allowed.includes(data?.avatar) ? data.avatar : "⚽" });
+    return NextResponse.json({
+      avatar: allowed.includes(data?.avatar) ? data.avatar : "⚽",
+      username: data?.display_name || user.user_metadata?.username || ""
+    });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load avatar" }, { status: 503 });
   }
