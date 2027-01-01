@@ -495,6 +495,7 @@ export default function Page() {
           <p className="gate-eyebrow">WELCOME TO THE ARENA</p>
           <h1>Start your<br/><em>sports journey.</em></h1>
           <p className="gate-copy">Live scores, football intelligence, Fantasy, predictions and your fan community—all in one universe.</p>
+          <div className="gate-connection"><i /><span>{supabase ? "Supabase account connected" : "Supabase not configured"}</span></div>
           <div className="gate-tabs">
             <button className={authMode==="sign-in"?"active":""} onClick={()=>setAuthMode("sign-in")}>Sign in</button>
             <button className={authMode==="sign-up"?"active":""} onClick={()=>setAuthMode("sign-up")}>Create account</button>
