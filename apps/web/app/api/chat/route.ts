@@ -2,6 +2,41 @@ import { NextRequest, NextResponse } from "next/server";
 
 type ChatMessage = { role: "user" | "assistant" | "system"; content: string };
 
+async function liveAssistantFallback(messages: ChatMessage[]) {
+  const prompt = [...messages].reverse().find((message) => message.role === "user")?.content || "";
+  const lowerPrompt = prompt.toLowerCase();
+  const wantsLiveData = /score|match|live|fixture|today|table|standing|news|team/.test(lowerPrompt);
+  let liveContext = "";
+  if (wantsLiveData) {
+    try {
+      const [sportsResponse, newsResponse] = await Promise.all([
+        fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard", { next: { revalidate: 60 } }),
+        fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/news", { next: { revalidate: 300 } })
+      ]);
+      const [sports, news] = await Promise.all([sportsResponse.json(), newsResponse.json()]);
+      const events = sports.events?.slice(0, 5).map((event: any) => {
+        const competitors = event.competitions?.[0]?.competitors || [];
+        const home = competitors.find((team: any) => team.homeAway === "home");
+        const away = competitors.find((team: any) => team.homeAway === "away");
+        return `${home?.team?.displayName || "Home"} ${home?.score?.displayValue ?? "?"} - ${away?.score?.displayValue ?? "?"} ${away?.team?.displayName || "Away"} (${event.status?.type?.detail || "scheduled"})`;
+      }) || [];
+      const headlines = news.articles?.slice(0, 3).map((article: any) => article.headline).filter(Boolean) || [];
+      liveContext = [
+        events.length ? `Live/upcoming matches: ${events.join("; ")}` : "",
+        headlines.length ? `Recent headlines: ${headlines.join("; ")}` : ""
+      ].filter(Boolean).join(". ");
+    } catch {}
+  }
+
+  const analysis = lowerPrompt.includes("predict")
+    ? "For a prediction, compare recent form, injuries, venue, and head-to-head records before assigning probabilities. This assistant cannot guarantee an outcome."
+    : lowerPrompt.includes("fantasy")
+      ? "For Fantasy, prioritize confirmed starters, minutes, fixtures, form, and budget efficiency. Captaincy should usually go to a reliable high-minute attacking player."
+      : "I can help explain matchups, tactical patterns, fixtures, standings, Fantasy choices, and recent sports news.";
+
+  return `SPORTVERSE live assistant: ${analysis}${liveContext ? ` ${liveContext}` : " Live provider data was not requested or was unavailable."} Verified facts and analysis are kept separate; check official league sources before making decisions.`;
+}
+
 export async function POST(request: NextRequest) {
   let body: { messages?: ChatMessage[] };
   try {
@@ -70,6 +105,11 @@ export async function POST(request: NextRequest) {
     if (!content) throw new Error("Provider returned no text");
     return NextResponse.json({ content });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "AI provider request failed" }, { status: 502 });
+    const content = await liveAssistantFallback(body.messages);
+    return NextResponse.json({
+      content,
+      fallback: true,
+      warning: error instanceof Error ? error.message : "Configured AI provider unavailable"
+    });
   }
 }
