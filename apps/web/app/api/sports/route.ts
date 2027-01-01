@@ -21,10 +21,25 @@ export async function GET(request: NextRequest) {
   if (!url) return NextResponse.json({ error: "Unknown league" }, { status: 400 });
 
   try {
-    const upstreamUrl = dates ? `${url}?dates=${encodeURIComponent(dates)}` : url;
-    const upstream = await fetch(upstreamUrl, { next: { revalidate: 30 } });
-    if (!upstream.ok) throw new Error(`Sports provider returned ${upstream.status}`);
-    const data = await upstream.json();
+    let data: any;
+    if (dates?.includes("-")) {
+      const [startDate, endDate] = dates.split("-");
+      const start = new Date(`${startDate.slice(0,4)}-${startDate.slice(4,6)}-${startDate.slice(6,8)}T00:00:00Z`);
+      const end = new Date(`${endDate.slice(0,4)}-${endDate.slice(4,6)}-${endDate.slice(6,8)}T00:00:00Z`);
+      const dayRequests: Promise<Response>[] = [];
+      for (let cursor = new Date(start); cursor <= end && dayRequests.length < 14; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+        const day = cursor.toISOString().slice(0, 10).replaceAll("-", "");
+        dayRequests.push(fetch(`${url}?dates=${day}`, { next: { revalidate: 300 } }));
+      }
+      const responses = await Promise.all(dayRequests);
+      const payloads = await Promise.all(responses.map(async response => response.ok ? response.json() : null));
+      data = { events: payloads.flatMap(payload => payload?.events || []), leagues: payloads.find(payload => payload?.leagues)?.leagues || [] };
+    } else {
+      const upstreamUrl = dates ? `${url}?dates=${encodeURIComponent(dates)}` : url;
+      const upstream = await fetch(upstreamUrl, { next: { revalidate: 30 } });
+      if (!upstream.ok) throw new Error(`Sports provider returned ${upstream.status}`);
+      data = await upstream.json();
+    }
     const competitions = data.events || [];
     const events = competitions.map((event: any) => {
       const competition = event.competitions?.[0];
