@@ -48,7 +48,9 @@ export async function GET(request: NextRequest) {
         completed: event.status?.type?.state === "post",
         image: eventImage,
         source: "ESPN public scoreboard",
-        sourceUrl: event.links?.[0]?.href || null
+        sourceUrl: event.links?.find((link: any) => link.rel?.includes("summary") || link.text?.toLowerCase().includes("game"))?.href || event.links?.[0]?.href || null,
+        videoSearchUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${home?.team?.displayName || "Football"} vs ${away?.team?.displayName || "Football"} match highlights`)}`,
+        recapSearchUrl: `https://www.google.com/search?q=${encodeURIComponent(`${home?.team?.displayName || "Football"} vs ${away?.team?.displayName || "Football"} match recap`)}`
       };
     });
     return NextResponse.json({ events, updatedAt: new Date().toISOString(), source: "ESPN public scoreboard" });

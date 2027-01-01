@@ -10,7 +10,7 @@ const nav: [Section, string][] = [
   ["Fanverse", "◎"], ["Sportverse AI", "✦"], ["Fantasy Arena", "♜"], ["Prediction Zone", "◆"], ["Fan Battles", "⚔"], ["Sport Market", "▣"], ["Profile", "○"]
 ];
 
-type Match = { id?: string; league: string; time: string; home: string; away: string; hs: string | number; as: string | number; status: string; live?: boolean; source?: string; date?: string; homeBadge?: string | null; awayBadge?: string | null; image?: string | null; completed?: boolean };
+type Match = { id?: string; league: string; time: string; home: string; away: string; hs: string | number; as: string | number; status: string; live?: boolean; source?: string; sourceUrl?: string | null; videoSearchUrl?: string | null; recapSearchUrl?: string | null; date?: string; homeBadge?: string | null; awayBadge?: string | null; image?: string | null; completed?: boolean };
 type Standing = { id: string; position: string | number; name: string; shortName: string; badge: string | null; played: string | number; won: string | number; drawn: string | number; lost: string | number; gd: string | number; points: string | number };
 type Team = {
   id: string;
@@ -653,7 +653,7 @@ export default function Page() {
 }
 
 function MatchRow({ match }: {match: Match}) {
-  return <div className="match-row"><div><small>{match.league}</small><b>{match.status}</b></div><strong>{match.home}</strong><div className="score">{match.hs}<i>—</i>{match.as}</div><strong>{match.away}</strong><time>{match.time}</time></div>;
+  return <div className="match-row"><div><small>{match.league}</small><b>{match.status}</b></div><strong>{match.home}</strong><div className="score">{match.hs}<i>—</i>{match.as}</div><strong>{match.away}</strong><time>{match.time}</time>{match.completed&&<div className="match-replay-links"><a href={match.videoSearchUrl || "#"} target="_blank" rel="noreferrer">Watch highlights ↗</a><a href={match.recapSearchUrl || match.sourceUrl || "#"} target="_blank" rel="noreferrer">Match recap ↗</a></div>}</div>;
 }
 function MatchesPanel({ rows }: {rows: Match[]}) {
   return <section className="panel matches-panel full"><div className="panel-heading"><h3>Live scoreboard</h3><span>PUBLIC PROVIDER · 30S REFRESH</span></div>{rows.map((m,i)=><MatchRow key={i} match={m}/>)}{rows.length===0&&<p className="empty">No matches match your search or the provider returned no events.</p>}</section>;
